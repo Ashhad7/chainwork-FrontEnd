@@ -1,0 +1,47 @@
+export const ESCROW_ABI = [
+  "function client() external view returns (address)",
+  "function freelancer() external view returns (address)",
+  "function arbitratorPool() external view returns (address)",
+  "function currentState() external view returns (uint8)",
+  "function currentMilestoneIndex() external view returns (uint256)",
+  "function reviewDeadline() external view returns (uint256)",
+  "function disputeId() external view returns (uint256)",
+  "function disputeEvidenceHash() external view returns (string)",
+  "function totalLocked() external view returns (uint256)",
+  "function milestoneCount() external view returns (uint256)",
+  "function getMilestone(uint256 index) external view returns (tuple(uint256 amount, string briefHash, string deliverableHash, bool approved, bool paid, bool disputed))",
+  "function fund() external payable",
+  "function approveMilestone() external",
+  "function rejectMilestone() external",
+  "function raiseDispute(string calldata _evidenceHash) external",
+  "function startWork() external",
+  "function submitMilestone(string calldata _deliverableHash) external",
+  "event EscrowFunded(uint256 amount)",
+  "event WorkStarted()",
+  "event MilestoneSubmitted(uint256 indexed index, string deliverableHash)",
+  "event MilestoneApproved(uint256 indexed index, uint256 amountReleased)",
+  "event MilestoneRejected(uint256 indexed index)",
+  "event DisputeRaised(uint256 indexed index, address raisedBy, string evidenceHash, uint256 disputeId)",
+  "event DisputeResolved(uint256 indexed index, address winner, uint256 amount)",
+  "event EscrowCompleted()",
+];
+
+export enum EscrowState {
+  Created = 0,
+  Funded = 1,
+  InProgress = 2,
+  MilestoneReview = 3,
+  Disputed = 4,
+  Resolved = 5,
+  Completed = 6,
+}
+
+export const STATE_LABELS: Record<number, string> = {
+  0: "Created",
+  1: "Funded",
+  2: "In Progress",
+  3: "Milestone Review",
+  4: "Disputed",
+  5: "Resolved",
+  6: "Completed",
+};

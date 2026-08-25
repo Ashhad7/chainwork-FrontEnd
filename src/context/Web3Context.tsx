@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
 import { ethers, BrowserProvider, JsonRpcSigner } from "ethers";
 import { CONTRACT_ADDRESSES, SEPOLIA_CHAIN_ID } from "../abis/addresses";
 import { ESCROW_FACTORY_ABI } from "../abis/EscrowFactory";
@@ -23,50 +23,14 @@ interface Web3ContextType {
 const Web3Context = createContext<Web3ContextType | null>(null);
 
 export function Web3Provider({ children }: { children: ReactNode }) {
-  const [address,   setAddress]   = useState<string | null>(null);
-  const [provider,  setProvider]  = useState<BrowserProvider | null>(null);
-  const [signer,    setSigner]    = useState<JsonRpcSigner | null>(null);
-  const [chainId,   setChainId]   = useState<number | null>(null);
-  const [error,     setError]     = useState<string | null>(null);
-  const [factoryContract,   setFactoryContract]   = useState<ethers.Contract | null>(null);
-  const [poolContract,      setPoolContract]      = useState<ethers.Contract | null>(null);
-  const [registryContract,  setRegistryContract]  = useState<ethers.Contract | null>(null);
-
-  const connect = useCallback(async () => {
-    setError(null);
-    try {
-      if (!window.ethereum) {
-        setError("MetaMask not found. Please install the MetaMask extension.");
-        return;
-      }
-      const _provider = new BrowserProvider(window.ethereum);
-      await _provider.send("eth_requestAccounts", []);
-      const _signer  = await _provider.getSigner();
-      const _address = await _signer.getAddress();
-      const network  = await _provider.getNetwork();
-      const _chainId = Number(network.chainId);
-
-      setProvider(_provider);
-      setSigner(_signer);
-      setAddress(_address);
-      setChainId(_chainId);
-
-      if (_chainId === SEPOLIA_CHAIN_ID) {
-        setFactoryContract(  new ethers.Contract(CONTRACT_ADDRESSES.ESCROW_FACTORY,      ESCROW_FACTORY_ABI,       _signer));
-        setPoolContract(     new ethers.Contract(CONTRACT_ADDRESSES.ARBITRATOR_POOL,     ARBITRATOR_POOL_ABI,      _signer));
-        setRegistryContract( new ethers.Contract(CONTRACT_ADDRESSES.REPUTATION_REGISTRY, REPUTATION_REGISTRY_ABI,  _signer));
-      }
-
-      window.ethereum.on("accountsChanged", (accounts: string[]) => {
-        if (accounts.length === 0) disconnect();
-        else setAddress(accounts[0]);
-      });
-      window.ethereum.on("chainChanged", () => window.location.reload());
-
-    } catch (err: any) {
-      setError(err.message || "Failed to connect wallet");
-    }
-  }, []);
+  const [address,          setAddress]          = useState<string | null>(null);
+  const [provider,         setProvider]         = useState<BrowserProvider | null>(null);
+  const [signer,           setSigner]           = useState<JsonRpcSigner | null>(null);
+  const [chainId,          setChainId]          = useState<number | null>(null);
+  const [error,            setError]            = useState<string | null>(null);
+  const [factoryContract,  setFactoryContract]  = useState<ethers.Contract | null>(null);
+  const [poolContract,     setPoolContract]     = useState<ethers.Contract | null>(null);
+  const [registryContract, setRegistryContract] = useState<ethers.Contract | null>(null);
 
   const disconnect = useCallback(() => {
     setAddress(null);
@@ -77,6 +41,65 @@ export function Web3Provider({ children }: { children: ReactNode }) {
     setPoolContract(null);
     setRegistryContract(null);
   }, []);
+
+  const setupContracts = useCallback(async () => {
+    if (!window.ethereum) return;
+    try {
+      const p = new BrowserProvider(window.ethereum);
+      const s = await p.getSigner();
+      const a = await s.getAddress();
+      const n = await p.getNetwork();
+      const c = Number(n.chainId);
+      setProvider(p);
+      setSigner(s);
+      setAddress(a);
+      setChainId(c);
+      if (c === SEPOLIA_CHAIN_ID) {
+        setFactoryContract(  new ethers.Contract(CONTRACT_ADDRESSES.ESCROW_FACTORY,      ESCROW_FACTORY_ABI,      s));
+        setPoolContract(     new ethers.Contract(CONTRACT_ADDRESSES.ARBITRATOR_POOL,     ARBITRATOR_POOL_ABI,     s));
+        setRegistryContract( new ethers.Contract(CONTRACT_ADDRESSES.REPUTATION_REGISTRY, REPUTATION_REGISTRY_ABI, s));
+      }
+    } catch (e) {
+      console.error("setupContracts error", e);
+    }
+  }, []);
+
+  const connect = useCallback(async () => {
+    setError(null);
+    try {
+      if (!window.ethereum) {
+        setError("MetaMask not found. Please install the MetaMask extension.");
+        return;
+      }
+      const p = new BrowserProvider(window.ethereum);
+      await p.send("eth_requestAccounts", []);
+      await setupContracts();
+    } catch (err: any) {
+      setError(err.message || "Failed to connect wallet");
+    }
+  }, [setupContracts]);
+
+  useEffect(() => {
+    if (!window.ethereum) return;
+
+    const handleAccountsChanged = async (accounts: string[]) => {
+      if (accounts.length === 0) {
+        disconnect();
+      } else {
+        await setupContracts();
+      }
+    };
+
+    const handleChainChanged = () => window.location.reload();
+
+    window.ethereum.on("accountsChanged", handleAccountsChanged);
+    window.ethereum.on("chainChanged",    handleChainChanged);
+
+    return () => {
+      window.ethereum.removeListener("accountsChanged", handleAccountsChanged);
+      window.ethereum.removeListener("chainChanged",    handleChainChanged);
+    };
+  }, [setupContracts, disconnect]);
 
   return (
     <Web3Context.Provider value={{

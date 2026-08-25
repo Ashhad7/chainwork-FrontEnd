@@ -114,6 +114,30 @@ async function handlePostJob() {
     }
   }
 
+  async function handleFund(escrow: EscrowData) {
+  if (!signer) return;
+  const key = escrow.address + "_fund";
+  setTxStatus(s => ({ ...s, [key]: "pending" }));
+  try {
+    const total = escrow.milestones.reduce(
+      (sum, ms) => sum + ms.amount, BigInt(0)
+    );
+    const contract = new ethers.Contract(escrow.address, ESCROW_ABI, signer);
+    const tx = await contract.fund({ value: total });
+    setTxHash(h => ({ ...h, [key]: tx.hash }));
+    await tx.wait();
+    setTxStatus(s => ({ ...s, [key]: "success" }));
+    refresh();
+  } catch (e: any) {
+    console.error(e);
+    setTxStatus(s => ({ ...s, [key]: "error" }));
+    // Show specific error if insufficient funds
+    if (e?.message?.includes("insufficient funds")) {
+      alert("Insufficient Sepolia ETH. You need more test ETH to fund this escrow. Visit https://www.alchemy.com/faucets/ethereum-sepolia to get more.");
+    }
+  }
+}
+
   function getStateBadge(state: EscrowState) {
     const map: Record<number, any> = {
       0: "waiting", 1: "funded", 2: "progress",
@@ -219,9 +243,23 @@ async function handlePostJob() {
                     </Btn>
                   </>
                 )}
-                {isDisputed && <Btn variant="ghost" small disabled>Awaiting Arbitrator Vote</Btn>}
-                {escrow.currentState === EscrowState.InProgress && <Btn variant="ghost" small disabled>Waiting for Freelancer Submission</Btn>}
-                {escrow.currentState === EscrowState.Funded     && <Btn variant="ghost" small disabled>Waiting for Freelancer to Start</Btn>}
+                {escrow.currentState === EscrowState.Created && (
+  <>
+    <Btn variant="primary" small onClick={() => handleFund(escrow)}
+      disabled={txStatus[escrow.address + "_fund"] === "pending"}>
+      {txStatus[escrow.address + "_fund"] === "pending" ? "Funding..." : "Fund Escrow"}
+    </Btn>
+    {txStatus[escrow.address + "_fund"] && (
+      <TxStatus
+        status={txStatus[escrow.address + "_fund"]}
+        hash={txHash[escrow.address + "_fund"]}
+      />
+    )}
+  </>
+)}
+{isDisputed && <Btn variant="ghost" small disabled>Awaiting Arbitrator Vote</Btn>}
+{escrow.currentState === EscrowState.InProgress && <Btn variant="ghost" small disabled>Waiting for Freelancer Submission</Btn>}
+{escrow.currentState === EscrowState.Funded     && <Btn variant="ghost" small disabled>Waiting for Freelancer to Start</Btn>}
               </div>
 
               {(txStatus[approveKey] || txStatus[rejectKey]) && (
